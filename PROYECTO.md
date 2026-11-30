@@ -2,20 +2,20 @@
 
 Integración entre SAP y TrazaAgro (SENASA). SAP envía los datos de una importación, un robot entra a la web de SENASA y completa el formulario, y SAP recibe el resultado.
 
-> Este documento describe solo lo que funciona hoy en el ambiente `dev-gleba-senasa`.
-> **La declaración real está apagada**: el robot completa el formulario, pero no pulsa "Declarar Importación".
+> Este documento describe solo lo que funciona hoy en el ambiente.
+> **La declaración real está apagada**: el robot completa el formulario, pero no pulsa "Declarar Importación" por el momento.
 
 ## Cómo funciona
 
 ```
 IDA
-SAP ("Enviar Scraper") → CPI → API en Azure → Cola (Service Bus) → Robot → ARCA / TrazaAgro
+SAP ("Enviar Scraper") → CPI → API en Azure → Cola (Service Bus) → Robot (scraper) → ARCA / TrazaAgro
 
 VUELTA
-Robot → CPI → Monitor SENASA de SAP
+Robot (scraper) → CPI → Monitor SENASA de SAP
 ```
 
-1. SAP envía una línea a CPI, y CPI la reenvía a la API.
+1. SAP envía una línea a CPI, un json, y CPI la reenvía a la API.
 2. La API valida los datos, los deja en la cola y responde al instante. Ese 200 significa "recibido", no es el resultado.
 3. El robot se inicia solo cuando hay un mensaje en la cola. Procesa uno por vez.
 4. El robot entra a ARCA, abre TrazaAgro, elige la empresa GLEBA, busca el producto y completa el formulario.
@@ -49,8 +49,6 @@ CODIGO/
 | `SCRAPER_JOB/arca_scraper/senasa_importacion.py` | TrazaAgro: empresa, búsqueda, formulario y reintentos |
 | `SCRAPER_JOB/shared/functions/sap_callback.py` | Envía el resultado a CPI |
 | `SCRAPER_JOB/Dockerfile` | Empaqueta el robot con Chromium |
-
-> Lo desplegado hoy en Azure se publicó antes de separar las carpetas. La Function App conserva `arca_scraper_request_sb_trigger`, **desactivada**, hasta que se vuelva a publicar.
 
 ## API
 
@@ -105,7 +103,7 @@ Reglas del JSON: todos los valores van como texto (entre comillas), ninguno pued
 | `unitId` (evento 01) | Unidad (Kgs/Lts) |
 | `depositId` | Depósito (01) o Depósito de Ingreso (02) |
 
-"Depósito Propio/Externo" se completa siempre con **Propio**. `plantId` es obligatorio en la API, pero el robot no lo usa.
+"Depósito Propio/Externo" se completa siempre con **Propio**. `plantId` es obligatorio en la API, pero el scraper no lo usa.
 
 Si la búsqueda no devuelve resultados, o devuelve más de uno, el robot se detiene e informa el motivo.
 
@@ -133,7 +131,7 @@ CPI no modifica las líneas que ya están aprobadas (A): las informa como omitid
 | Clave de ARCA incorrecta | No reintenta, para no bloquear la cuenta |
 | CPI no recibe el resultado | El mensaje pasa a dead-letter (`SapCallbackFailed`) |
 
-## Azure
+## Azure (entorno actual funcional de RBSS, falta migrar esta info al otro entorno)
 
 Grupo de recursos `dev-gleba-senasa`.
 
@@ -169,4 +167,33 @@ Grupo de recursos `dev-gleba-senasa`.
 | Evento 01: login, empresa y búsqueda | Funciona en el portal real; el código enviado (`176110`) no existe en SENASA |
 | Reintento automático | Funciona en el portal real |
 
-**Todavía no probado en el portal real:** el formulario del evento 01 y la declaración de importaciones.
+**CODIGO A USAR** comandos para subir imagen o funciones y como consultar resultados en el job por query.
+
+## últimos resultados:
+
+ContainerAppConsoleLogs
+| where TimeGenerated > ago(1d)
+| where ContainerGroupName startswith "job-senasa-scraper-event"
+| where Log has "mensaje confirmado" or Log has "callback a CPI. execution_id"
+| project TimeGenerated, ContainerGroupName, Log
+| order by TimeGenerated desc
+ 
+## El paso a paso de un pedido. Copia el ContainerGroupName del resumen:
+ 
+ContainerAppConsoleLogs
+| where ContainerGroupName == "job-senasa-scraper-event"
+| where Log has_any ("senasa", "arca_scraper", "shared.")
+| project TimeGenerated, Log
+| order by TimeGenerated asc
+
+## Actualizar function
+func azure functionapp publish dev-func-gleba-senasa --Python
+
+## Actualizar imagen
+debo tener Docker abierto:
+
+az acr login -n acrglebasenasa1
+
+docker buildx build --platform linux/amd64 --provenance=false -t acrglebasenasa1-fubqfgb0dbcxd3ah.azurecr.io/senasa-import-worker:queue-worker-17 --push SCRAPER_JOB
+
+az containerapp job update -g dev-gleba-senasa -n job-senasa-scraper-event --image acrglebasenasa1-fubqfgb0dbcxd3ah.azurecr.io/senasa-import-worker:queue-worker-17
