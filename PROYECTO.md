@@ -140,7 +140,7 @@ Grupo de recursos `dev-gleba-senasa`.
 | `dev-func-gleba-senasa` | API |
 | `dev-sb-gleba-senasa`, cola `arca-scraper-requests` | Cola de pedidos |
 | `job-senasa-scraper-event` | Robot. Uno por vez, límite 60 minutos |
-| `acrglebasenasa1` | Imágenes Docker. En uso: `senasa-import-worker:queue-worker-15` |
+| `acrglebasenasa1` | Imágenes Docker. En uso: `senasa-import-worker:queue-worker-16` |
 | `dev-kv-gleba-anasac` | Credenciales |
 | `law-dev-gleba-senasa` | Logs |
 
@@ -171,29 +171,39 @@ Grupo de recursos `dev-gleba-senasa`.
 
 ## últimos resultados:
 
+```kusto
 ContainerAppConsoleLogs
 | where TimeGenerated > ago(1d)
 | where ContainerGroupName startswith "job-senasa-scraper-event"
 | where Log has "mensaje confirmado" or Log has "callback a CPI. execution_id"
 | project TimeGenerated, ContainerGroupName, Log
 | order by TimeGenerated desc
+```
  
 ## El paso a paso de un pedido. Copia el ContainerGroupName del resumen:
  
+```kusto
 ContainerAppConsoleLogs
-| where ContainerGroupName == "job-senasa-scraper-event"
+| where ContainerGroupName == "PEGAR_AQUI"
 | where Log has_any ("senasa", "arca_scraper", "shared.")
 | project TimeGenerated, Log
 | order by TimeGenerated asc
+```
 
 ## Actualizar function
-func azure functionapp publish dev-func-gleba-senasa --Python
+Desde `CODIGO/API_FUNCTION`:
+
+```powershell
+func azure functionapp publish dev-func-gleba-senasa --python
+```
 
 ## Actualizar imagen
-debo tener Docker abierto:
+Con Docker abierto, desde `CODIGO`. Usar siempre un número de imagen nuevo:
 
+```powershell
 az acr login -n acrglebasenasa1
 
 docker buildx build --platform linux/amd64 --provenance=false -t acrglebasenasa1-fubqfgb0dbcxd3ah.azurecr.io/senasa-import-worker:queue-worker-17 --push SCRAPER_JOB
 
 az containerapp job update -g dev-gleba-senasa -n job-senasa-scraper-event --image acrglebasenasa1-fubqfgb0dbcxd3ah.azurecr.io/senasa-import-worker:queue-worker-17
+```
