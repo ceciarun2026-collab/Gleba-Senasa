@@ -75,3 +75,13 @@ coverage/
 /CODIGO/AI_INVOICE_READER/utils/fb_cases/fb_cases.json
 /CODIGO/AI_INVOICE_READER/utils/fb_cases/fb_cases.md
 /CODIGO/AI_INVOICE_READER/utils/fb_cases/pendientes.md
+
+# Secretos y configuración local (nunca se versionan)
+local.settings.json
+
+# Configuración del editor y entornos locales
+.vscode/
+.venv*/
+
+# Pruebas y borradores personales
+borradores/

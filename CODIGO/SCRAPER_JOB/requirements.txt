@@ -1,0 +1,6 @@
+azure-identity==1.25.1
+azure-keyvault-secrets==4.10.0
+azure-servicebus==7.14.3
+requests==2.32.5
+selenium==4.51.0
+webdriver-manager==4.1.2
